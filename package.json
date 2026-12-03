@@ -2,7 +2,8 @@
   "name": "h-space",
   "version": "0.1.0",
   "private": true,
-  "description": "A shared hypergraph where models of any type propose, witness, contest and revise claims — evolved by local rewrite rules, with causal graphs and multiway branching.",
+  "description": "A shared hypergraph where models of any type propose, witness, contest and revise claims \u2014 evolved by local rewrite rules, with causal graphs and multiway branching.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

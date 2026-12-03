@@ -92,3 +92,7 @@ The only side table is `labels`, which maps atom ids to display text. The "ensem
 ## Lineage
 
 H-Space is extracted from the shared-hypergraph ("H") substrate of a private research workspace. That workspace explored reasoning as a growing hypergraph shared by several AI models and a human. The engine, the witness algebra and the "decoherence as causal invariance" framing are re-implemented here as a standalone, dependency-free tool.
+
+## License
+
+[MIT](LICENSE) © 2026 Nathan Cox
