@@ -98,6 +98,7 @@ const canvas = new HCanvas($('#canvas'), {
   kindOf: () => 'vertex',
   label: (v) => v,
 });
+(window as unknown as { hspaceCanvas: HCanvas }).hspaceCanvas = canvas; // profiling hook
 canvas.onSelect = () => {
   if (state.tab !== 'ensemble') state.tab = 'ensemble';
   refresh();
@@ -146,7 +147,7 @@ function loadScenario(id: string) {
   $<HTMLSelectElement>('#scenario').value = sc.id;
   canvas.resetLayout();
   refresh();
-  setTimeout(() => canvas.fit(), 1600);
+  canvas.requestFit();
 }
 
 function setRules(text: string) {
@@ -294,14 +295,14 @@ function renderStatus() {
   let verdict = '';
   const d = state.deco;
   if (mintsFresh(state.rules)) verdict = `<span class="chip warn">mints fresh vertices — no normal form, so no confluence verdict</span>`;
-  else if (d && !d.report.allTerminated) verdict = `<span class="chip warn">did not terminate — no verdict</span>`;
+  else if (d && !d.allTerminated) verdict = `<span class="chip warn">did not terminate — no verdict</span>`;
   else if (d && d.branchClaims.length)
     verdict = `<span class="chip bad">decoherent: ${d.branchClaims.length} branch point${d.branchClaims.length > 1 ? 's' : ''} (${d.branchClaims.join(', ')})</span>`;
   else if (d && settledOnly().length)
     verdict = `<span class="chip bad">settled by ordering, not agreement: ${settledOnly().join(', ')}</span>`;
   else if (d) verdict = `<span class="chip good">causally invariant: every ordering reaches the same state</span>`;
   $('#status').innerHTML = `
-    <span>${g.edges.length} hyperedges · ${verts.size} vertices · ${state.events.length} events · ${avail} rewrite${avail === 1 ? '' : 's'} available</span>
+    <span>${g.edges.length} hyperedges · ${verts.size} vertices · ${state.events.length} events · ${avail >= 999 * state.rules.length ? `${avail}+` : avail} rewrite${avail === 1 ? '' : 's'} available</span>
     ${verdict}
     ${state.busy ? `<span class="chip busy">${esc(state.busy)}</span>` : ''}`;
 }
@@ -367,7 +368,7 @@ function inspectorHtml(): string {
       <h3><span class="tagc">${c.id}</span> ${esc(c.text)}</h3>
       <p class="muted">by ${c.author ? name(c.author) : '?'} · <b class="st-${c.standing}">${c.standing}</b> — ${STANDING_NOTE[c.standing]}</p>
       ${outcomes ? `<div class="callout bad"><b>Branch point.</b> Different orderings of the same rewrites end with different content here:<ul>${outcomes
-        .map((o) => `<li>“${esc(o.text)}” — ${o.count} of ${state.deco!.report.trials} orderings</li>`)
+        .map((o) => `<li>“${esc(o.text)}” — ${o.count.toLocaleString()} of ${state.deco!.orderings[c.id].toLocaleString()} ${state.deco!.mode === 'exact' ? '' : 'sampled '}orderings</li>`)
         .join('')}</ul>No ordering can reconcile these; the models disagree on content, not on timing.</div>` : ''}
       ${settled ? `<div class="callout bad"><b>Settled by ordering, not agreement.</b> Before the last run this claim could end as ${settled
         .map((o) => `“${esc(o.text)}”`)
@@ -635,12 +636,15 @@ function multiwayHtml(): string {
     <p class="muted">Red: a state where histories split. Green: where they meet again. Ringed: terminal (normal form). Click a terminal state to adopt that history into H.</p>
     ${
       d
-        ? `<h4>Confluence over ${d.report.trials} orderings</h4>
-      <p>${d.report.forms.length} distinct normal form${d.report.forms.length === 1 ? '' : 's'}${d.report.allTerminated ? '' : ' (some runs hit the step bound)'}.</p>
+        ? `<h4>Confluence — ${d.mode === 'exact' ? 'exact' : `sampled over ${d.report?.trials} orderings`}</h4>
+      <p>${d.normalForms} distinct normal form${d.normalForms === 1 ? '' : 's'}${d.allTerminated ? '' : ' (some runs hit the step bound)'}.
+      ${d.mode === 'exact'
+        ? '<span class="muted">The witness algebra is analysed exhaustively: admit rules commute with everything, so each claim\'s final content depends only on the order of its own revisions, and every such order is enumerated.</span>'
+        : '<span class="muted">Custom rule set: verdict comes from random orderings to normal form, so a rare branch could be missed.</span>'}</p>
       ${Object.entries(d.outcomes)
         .map(
           ([c, outs]) =>
-            `<div class="callout bad"><b>${c}</b> ends as ${outs.map((o) => `“${esc(o.text)}” (${o.count})`).join(' or ')}</div>`,
+            `<div class="callout bad"><b>${c}</b> ends as ${outs.map((o) => `“${esc(o.text)}” (${o.count.toLocaleString()} of ${d.orderings[c].toLocaleString()})`).join(' or ')}</div>`,
         )
         .join('')}`
         : '<p class="muted">This rule set mints fresh vertices, so it has no normal form and no confluence verdict. States are merged up to isomorphism (relabelling minted vertices), which is why histories re-merge; the graph is depth-capped.</p>'
@@ -749,7 +753,7 @@ $('#step').addEventListener('click', stepOnce);
 $('#run').addEventListener('click', () => runAll(false));
 $('#shuffle').addEventListener('click', () => runAll(true));
 $('#mw').addEventListener('click', multiwayCheck);
-$('#fit').addEventListener('click', () => canvas.fit());
+$('#fit').addEventListener('click', () => canvas.requestFit());
 $('#undo').addEventListener('click', () => {
   const s = state.undo.pop();
   if (!s) return;

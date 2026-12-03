@@ -32,7 +32,7 @@ There is no server and no API key. Everything runs in the browser.
 | **Plug in a model** | Solver, simulated LLM persona, **local LLM via Ollama** (real; uses whatever model `localhost:11434` serves), keyword classifier, or another human. |
 | **Judge as a human** | Select a claim, then agree or contest it, optionally with your own revision. |
 | **Step / Run / Run shuffled** | Single events, run to normal form, or run in a random order. If a run settles a branch point by picking an order, the claim stays marked *settled by ordering, not agreement*. The disagreement is never silently dropped. |
-| **Multiway check** | Evolves every ordering. It merges identical states (up to isomorphism for rules that mint vertices), colours splits red and re-merges green, and runs a confluence test over terminal states. Click a terminal state to adopt that history. |
+| **Multiway check** | Evolves every ordering. With the built-in witness algebra the verdict is exact (every ordering counted). It merges identical states (up to isomorphism for rules that mint vertices), colours splits red and re-merges green, and runs a confluence test over terminal states. Click a terminal state to adopt that history. |
 | **Causal tab** | The causal graph of everything that happened: event B depends on A when B consumed an edge A produced, layered into causal time. |
 | **Rules tab** | Write your own rules in SetReplace notation, e.g. `{{x,y},{x,z}} -> {{x,z},{x,w},{y,w},{z,w}}`. Variables that appear only on the right are minted fresh. It also lists the critical pairs in the current *H*. |
 | **Wolfram scenarios** | The SetReplace README rule and the Wolfram Physics growth rule, for watching the causal graph and multiway system grow. |
@@ -83,11 +83,11 @@ The only side table is `labels`, which maps atom ids to display text. The "ensem
 
 ## Known limits
 
-- **Content equality is string equality.** Two models that say the same thing in different words get different content atoms, and the space reports a branch. The Ollama plug restates bare-number answers to math claims (`56` → `7 * 8 = 56`); nothing more semantic than that exists yet.
-- **Confluence is sampled, not proven.** The verdict comes from 16–24 random orderings to normal form, plus an exact multiway search in the contested neighbourhood.
-- **Multiway is capped** (≈60–90 states). Isomorphism merging uses Weisfeiler–Lehman refinement: it never merges non-isomorphic states, but it may leave some symmetric isomorphic states unmerged.
+- **Content equivalence is syntactic, not semantic.** Equivalent wordings share one content atom: math claims compare by left side (spacing, `×`/`÷` ignored), relation and right-side *value*, so `7*8 = 56.0` equals `7 * 8 = 56`; prose ignores case, spacing, quotes and trailing punctuation. But two sentences that *mean* the same thing in different words are still different content, and the space reports a branch between them.
+- **Confluence is exact for the witness algebra, sampled otherwise.** With the built-in rules, every ordering of every claim's revisions is enumerated (exhaustive up to 9 competing revisions on one claim) and the UI says *exact*. A custom terminating rule set gets a test over random orderings to normal form, labelled *sampled*, and a rare branch could be missed.
+- **The multiway graph is capped** (≈60–90 states) for custom and Wolfram rule sets. Isomorphism merging uses Weisfeiler–Lehman refinement: it never merges non-isomorphic states, but it may leave some symmetric isomorphic states unmerged.
 - **Rules that mint vertices** (the Wolfram scenarios) never terminate, so they get no confluence verdict. The UI says so instead of guessing.
-- The canvas redraws SVG every frame. It is fine up to a few hundred vertices and not designed for thousands.
+- **Canvas cost:** it draws nothing while idle, and branch points animate at a reduced rate. While a large layout settles (~250 vertices, ~480 hyperedges) it drops to ~20 fps for a few seconds, because each frame rebuilds the SVG and repulsion is O(n²). It is not designed for thousands of vertices.
 
 ## Lineage
 

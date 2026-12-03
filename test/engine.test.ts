@@ -109,7 +109,9 @@ describe('ensemble review scenario (end to end, no network)', () => {
       }
     }
     const d = decoherence(space, ruleSet, 32);
-    expect(d.report.allTerminated).toBe(true);
+    expect(d.mode).toBe('exact');
+    expect(d.allTerminated).toBe(true);
+    expect(d.outcomes[claims(space).find((c) => c.text === '2^10 = 1000')!.id].map((o) => o.count)).toEqual([1, 1]);
     const powerClaim = claims(space).find((c) => c.text === '2^10 = 1000')!;
     expect(d.branchClaims).toEqual([powerClaim.id]);
     const outs = d.outcomes[powerClaim.id].map((o) => o.text).sort();
@@ -133,5 +135,38 @@ describe('isomorphism-aware multiway', () => {
     // SetReplace re-merges two histories at depth 3.
     const sr = multiway(hypergraph(SETREPLACE_DEMO_INIT), [SETREPLACE_DEMO_RULE], { maxDepth: 3, maxStates: 500 });
     expect(sr.mergeStates.length).toBeGreaterThan(0);
+  });
+});
+
+describe('content equivalence', () => {
+  it('maps equivalent wordings onto one content atom', async () => {
+    const { contentAtom, emptySpace } = await import('../src/ensemble/space');
+    const s = emptySpace();
+    const a = contentAtom(s, '7 * 8 = 56');
+    expect(contentAtom(s, '7*8 = 56.0')).toBe(a);
+    expect(contentAtom(s, '7 × 8 == 56')).toBe(a);
+    expect(contentAtom(s, '7 * 8 ≈ 56')).not.toBe(a); // different relation is different content
+    const p = contentAtom(s, 'Every prime number is odd.');
+    expect(contentAtom(s, '  every prime   number is odd')).toBe(p);
+    expect(contentAtom(s, 'Every prime number is even')).not.toBe(p);
+  });
+});
+
+describe('exact decoherence', () => {
+  it('counts every ordering of three competing revisions', async () => {
+    const { emptySpace, addClaim, addModel, addJudgment, decoherence: deco } = await import('../src/ensemble/space');
+    const s = emptySpace();
+    const m = ['a', 'b', 'c'].map((n) => addModel(s, n, 'human'));
+    const c = addClaim(s, 'x = 1', m[0]);
+    addJudgment(s, c, m[0], { agree: false, revision: 'x = 2', reason: '' });
+    addJudgment(s, c, m[1], { agree: false, revision: 'x = 3', reason: '' });
+    addJudgment(s, c, m[2], { agree: false, revision: 'x = 2', reason: '' }); // same content as m0
+    const d = deco(s, WITNESS_ALGEBRA);
+    expect(d.mode).toBe('exact');
+    expect(d.orderings[c]).toBe(6);
+    const total = d.outcomes[c].reduce((n, o) => n + o.count, 0);
+    expect(total).toBe(6);
+    // last revision applied wins: "x = 3" wins only when it goes last (2 of 6 orders)
+    expect(d.outcomes[c].find((o) => o.text === 'x = 3')!.count).toBe(2);
   });
 });

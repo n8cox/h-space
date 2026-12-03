@@ -96,6 +96,11 @@ export class HCanvas {
   private describe: Describe;
   private overlay: Overlay = { hulls: [], fray: new Set(), critical: new Set(), fresh: new Set() };
   private alpha = 1;
+  private dirty = true;
+  private fitRequested = 0;
+  private lastFrame = 0;
+  /** Frames actually drawn — exposed for profiling idle cost. */
+  frames = 0;
   private zoom = 1;
   private pan = { x: 0, y: 0 };
   private drag: { id?: string; sx: number; sy: number; px: number; py: number; moved: boolean } | null = null;
@@ -117,9 +122,23 @@ export class HCanvas {
     this.svg.appendChild(this.view);
     host.appendChild(this.svg);
     this.bindPointer();
-    const tick = () => {
-      this.simulate();
-      this.render();
+    const tick = (now: number) => {
+      const moving = this.alpha >= 0.005;
+      if (moving) this.simulate();
+      if (this.fitRequested && (!moving || this.alpha < 0.05 || now - this.fitRequested > 3000)) {
+        this.fitRequested = 0;
+        this.fit();
+        this.dirty = true;
+      }
+      // Redraw only when something changed. Branch-point fraying is the one idle
+      // animation, and it runs at ~20 fps instead of every frame.
+      const animate = this.overlay.fray.size > 0 && now - this.lastFrame > 50;
+      if (moving || this.dirty || this.drag || animate) {
+        this.render();
+        this.dirty = false;
+        this.lastFrame = now;
+        this.frames++;
+      }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -155,6 +174,7 @@ export class HCanvas {
     for (const id of [...this.nodes.keys()]) if (!ids.has(id)) this.nodes.delete(id);
     if (this.selected && !ids.has(this.selected)) this.selected = null;
     this.alpha = Math.max(this.alpha, 0.6);
+    this.dirty = true;
   }
 
   resetLayout() {
@@ -390,12 +410,18 @@ export class HCanvas {
         const z = Math.min(4, Math.max(0.2, this.zoom * Math.exp(-ev.deltaY * 0.0015)));
         this.pan = { x: mx - ((mx - this.pan.x) * z) / this.zoom, y: my - ((my - this.pan.y) * z) / this.zoom };
         this.zoom = z;
+        this.dirty = true;
       },
       { passive: false },
     );
   }
 
-  /** Fit the whole graph in view. */
+  /** Fit once the layout has settled, so a still-moving vertex does not set the zoom. */
+  requestFit() {
+    this.fitRequested = performance.now();
+  }
+
+  /** Fit the whole graph in view now. */
   fit() {
     const ns = [...this.nodes.values()];
     if (!ns.length) return;
@@ -406,6 +432,7 @@ export class HCanvas {
     const z = Math.min(1.3, Math.max(0.2, Math.min(width / (x1 - x0 + 160), height / (y1 - y0 + 160))));
     this.zoom = z;
     this.pan = { x: width / 2 - ((x0 + x1) / 2) * z, y: height / 2 - ((y0 + y1) / 2) * z };
+    this.dirty = true;
   }
 }
 

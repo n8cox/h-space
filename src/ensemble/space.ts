@@ -14,10 +14,11 @@
  * `labels` only maps atom ids to display text (model names, content strings).
  */
 
-import { canonicalForm, confluenceOver, criticalPairs, type ConfluenceReport } from '../engine/causal';
+import { canonicalForm, confluenceOver, criticalPairs, multiway, type ConfluenceReport } from '../engine/causal';
 import { hypergraph } from '../engine/rewrite';
 import type { Hyperedge, Hypergraph, RewriteRule, VertexId } from '../engine/types';
-import { TAG } from './algebra';
+import { REVISE_CLAIM, TAG, WITNESS_ALGEBRA } from './algebra';
+import { formatNumber, parseMathClaim } from './math';
 
 export type ModelKind = 'solver' | 'llm-sim' | 'ollama' | 'classifier' | 'human';
 
@@ -43,11 +44,33 @@ function push(space: Space, ...edges: Hyperedge[]): void {
   space.graph = { edges: [...space.graph.edges, ...edges], nextVertex: space.graph.nextVertex };
 }
 
-/** Content atoms are multi-letter literals so they can never be read as pattern variables. */
+/**
+ * Equivalence key for content. Two texts with the same key share one content atom, so
+ * models that say the same thing differently do not manufacture a false branch.
+ *   math claims: same left side (spacing/case/×÷ ignored), same relation, same right-side value
+ *   prose:       case, spacing, quotes and trailing punctuation ignored
+ * Not semantic: "water boils at 100°C" and "water's boiling point is 100°C" stay different.
+ */
+export function contentKey(text: string): string {
+  const m = parseMathClaim(text);
+  if (m) {
+    const lhs = m.lhs.toLowerCase().replace(/×/g, '*').replace(/÷/g, '/').replace(/\s+/g, '');
+    return `math:${lhs}|${m.rel}|${formatNumber(m.right)}`;
+  }
+  return `text:${text
+    .toLowerCase()
+    .replace(/[“”"‘’']/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s.!;,]+$/, '')
+    .trim()}`;
+}
+
+/** Content atoms (`k1`, `k2`…) are graph values, never rule patterns; labels hold the first wording seen. */
 export function contentAtom(space: Space, text: string): string {
-  for (const [id, t] of Object.entries(space.labels)) if (id.startsWith('k') && t === text) return id;
+  const key = contentKey(text);
+  for (const [id, t] of Object.entries(space.labels)) if (/^k\d+$/.test(id) && contentKey(t) === key) return id;
   const id = mint(space, 'k');
-  space.labels[id] = text;
+  space.labels[id] = text.trim();
   return id;
 }
 
@@ -149,18 +172,103 @@ export function hasJudged(space: Space, claim: string, model: string): boolean {
 
 // ── decoherence ──────────────────────────────────────────────────────────────
 
+export type Outcome = { text: string; count: number };
+
 export type Decoherence = {
-  report: ConfluenceReport;
+  /**
+   * exact:   the witness algebra — every ordering accounted for (see below).
+   * sampled: any other terminating rule set — a confluence test over random orderings.
+   */
+  mode: 'exact' | 'sampled';
+  /** Every run reached a normal form (always true in exact mode: the algebra terminates). */
+  allTerminated: boolean;
+  /** Number of distinct terminal states of the whole space. */
+  normalForms: number;
   /** Claim ids whose content differs between terminal states — the branch points. */
   branchClaims: string[];
-  /** For each branch claim, the distinct outcomes and how many orderings reached each. */
-  outcomes: Record<string, { text: string; count: number }[]>;
+  /** For each branch claim, the distinct outcomes and how many orderings reach each. */
+  outcomes: Record<string, Outcome[]>;
+  /** Orderings behind each claim's counts (exact: all of them; sampled: the trials). */
+  orderings: Record<string, number>;
   /** Vertices touched by a critical pair in the current H (would-branch locations). */
   criticalVertices: VertexId[];
+  /** Sampled mode only. */
+  report?: ConfluenceReport;
 };
 
-/** Run the rule set under many orderings and locate where the histories disagree. */
+const ruleShape = (r: RewriteRule) => JSON.stringify([r.pattern, r.replacement, r.fresh ?? []]);
+
+/** Exactly the witness algebra (ids aside)? */
+export function isWitnessAlgebra(rules: readonly RewriteRule[]): boolean {
+  const a = rules.map(ruleShape).sort();
+  const b = WITNESS_ALGEBRA.map(ruleShape).sort();
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+function factorial(n: number): number {
+  let r = 1;
+  for (let k = 2; k <= n; k++) r *= k;
+  return r;
+}
+
+/**
+ * Exact branch analysis for the witness algebra.
+ *
+ * Why it is exact: admit-witness / admit-contest consume single tokens keyed by
+ * (claim, model) and never compete for an edge, so they commute with everything and
+ * cannot change any claim's content. Content changes only through revise-claim, which
+ * touches one claim's {claim} edge and that claim's {revision} tokens. Claims are
+ * therefore independent, and each claim's final content depends only on the order its
+ * own revisions apply. We enumerate that order exhaustively with a merged multiway
+ * system and count orderings per terminal state by dynamic programming over the DAG.
+ */
+function exactDecoherence(space: Space, rules: readonly RewriteRule[]): Decoherence | null {
+  const E = space.graph.edges;
+  const claimIds = [...new Set(E.filter((e) => e[0] === TAG.claim).map((e) => String(e[1])))];
+  const outcomes: Record<string, Outcome[]> = {};
+  const orderings: Record<string, number> = {};
+  const branchClaims: string[] = [];
+  let normalForms = 1;
+  for (const c of claimIds) {
+    const local = E.filter((e) => (e[0] === TAG.claim || e[0] === TAG.revision) && String(e[1]) === c);
+    const revs = local.filter((e) => e[0] === TAG.revision).length;
+    if (revs > 9) return null; // 9! orderings is the cap for exhaustive enumeration
+    const mw = multiway(hypergraph(local, space.graph.nextVertex), [REVISE_CLAIM], { maxStates: 20000, maxDepth: revs + 1 });
+    if (mw.truncated) return null;
+    // paths[s] = number of orderings that reach state s
+    const paths = new Map<number, number>([[0, 1]]);
+    for (const st of [...mw.states].sort((a, b) => a.depth - b.depth)) {
+      for (const e of mw.edges) if (e.from === st.id) paths.set(e.to, (paths.get(e.to) ?? 0) + (paths.get(st.id) ?? 0));
+    }
+    const byText = new Map<string, number>();
+    for (const st of mw.states.filter((x) => x.terminal)) {
+      const content = st.graph.edges.filter((e) => e[0] === TAG.claim).map((e) => space.labels[String(e[2])] ?? String(e[2]));
+      const text = content.join(' | ');
+      byText.set(text, (byText.get(text) ?? 0) + (paths.get(st.id) ?? 0));
+    }
+    orderings[c] = factorial(revs);
+    outcomes[c] = [...byText].map(([text, count]) => ({ text, count }));
+    normalForms *= byText.size || 1;
+    if (byText.size > 1) branchClaims.push(c);
+  }
+  const pairs = criticalPairs(space.graph, rules);
+  return {
+    mode: 'exact',
+    allTerminated: true,
+    normalForms,
+    branchClaims,
+    outcomes: Object.fromEntries(branchClaims.map((c) => [c, outcomes[c]])),
+    orderings,
+    criticalVertices: [...new Set(pairs.flatMap((p) => p.edge.slice(1)))],
+  };
+}
+
+/** Locate where histories disagree: exactly for the witness algebra, by sampling otherwise. */
 export function decoherence(space: Space, rules: readonly RewriteRule[], trials = 24): Decoherence {
+  if (isWitnessAlgebra(rules)) {
+    const exact = exactDecoherence(space, rules);
+    if (exact) return exact;
+  }
   const report = confluenceOver(space.graph, rules, trials);
   const outcomes: Record<string, Map<string, number>> = {};
   for (const form of report.forms) {
@@ -176,14 +284,17 @@ export function decoherence(space: Space, rules: readonly RewriteRule[], trials 
     .filter(([, m]) => m.size > 1)
     .map(([c]) => c);
   const pairs = criticalPairs(space.graph, rules);
-  const criticalVertices = [...new Set(pairs.flatMap((p) => p.edge.slice(1)))];
   return {
-    report,
+    mode: 'sampled',
+    allTerminated: report.allTerminated,
+    normalForms: report.forms.length,
     branchClaims,
     outcomes: Object.fromEntries(
       branchClaims.map((c) => [c, [...outcomes[c]].map(([text, count]) => ({ text, count }))]),
     ),
-    criticalVertices,
+    orderings: Object.fromEntries(branchClaims.map((c) => [c, trials])),
+    criticalVertices: [...new Set(pairs.flatMap((p) => p.edge.slice(1)))],
+    report,
   };
 }
 
