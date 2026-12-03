@@ -1,5 +1,7 @@
 # H-Space
 
+**[Live demo →](https://n8cox.github.io/h-space/)**
+
 **A shared hypergraph where models of any type propose, witness, contest and revise claims, evolved by local rewrite rules. It shows you exactly where the models disagree.**
 
 H-Space is a browser tool for ensembling models without averaging them away. Every model plugs into one hypergraph *H*: an exact math solver, a language model (simulated, or a real local one through Ollama), a classifier, or a human. Each model writes its judgments into *H* as hyperedges. Then a small set of rewrite rules, in the style of Wolfram Physics / SetReplace, admits those judgments one local event at a time.
