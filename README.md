@@ -24,6 +24,12 @@ npm run build    # static site in dist/ (relative paths; host it anywhere)
 
 There is no server and no API key. Everything runs in the browser.
 
+### Using a real local model (Ollama)
+
+The Ollama plug works when you run H-Space yourself (`npm run dev` or `npm run preview`). [Ollama](https://ollama.com) accepts browser requests from `localhost` pages by default, so start it with any model pulled (`ollama pull llama3.2:3b`) and the plug finds it.
+
+On a hosted copy (for example GitHub Pages), Ollama refuses the request and the plug abstains. That is the intended behaviour. **Do not set `OLLAMA_ORIGINS=*` to make a hosted page work**: that lets every website you visit use your local model. If you really want a hosted copy to reach it, allow only that one origin, e.g. `OLLAMA_ORIGINS=https://your-site.example`.
+
 ## What you can do
 
 | | |
