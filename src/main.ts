@@ -63,7 +63,7 @@ const esc = (s: unknown) =>
 
 document.querySelector('#app')!.innerHTML = `
 <header>
-  <div class="brand"><b>H-Space</b><span>a shared hypergraph for ensembles of models</span></div>
+  <div class="brand"><b>H-Space · shared H · Fabricant look</b><span>a shared hypergraph for ensembles of models</span></div>
   <label class="scen">Scenario <select id="scenario">${SCENARIOS.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select></label>
   <div class="actions">
     <button id="ask" class="primary" title="Every model judges every claim it has not judged yet">Ask the ensemble</button>
@@ -108,7 +108,9 @@ canvas.onSelect = () => {
 function describe() {
   const ms = new Map(models(state.space).map((m) => [m.id, m]));
   const claimIds = new Set(state.space.graph.edges.filter((e) => e[0] === TAG.claim).map((e) => String(e[1])));
+  const standings = new Map(claims(state.space).map((c) => [c.id, c.standing as string]));
   return {
+    standing: (v: string) => standings.get(v),
     kindOf: (v: string): NodeKind =>
       ms.has(v) ? 'model' : claimIds.has(v) ? 'claim' : /^k\d+$/.test(v) && state.space.labels[v] ? 'content' : 'vertex',
     label: (v: string) => state.space.labels[v] ?? v,

@@ -99,7 +99,7 @@ The only side table is `labels`, which maps atom ids to display text. The "ensem
 
 ## Lineage
 
-H-Space is extracted from the shared-hypergraph ("H") substrate of a private research workspace. That workspace explored reasoning as a growing hypergraph shared by several AI models and a human. The engine, the witness algebra and the "decoherence as causal invariance" framing are re-implemented here as a standalone, dependency-free tool.
+H-Space is extracted from the shared-hypergraph ("H") substrate of a private research workspace. That workspace explored reasoning as a growing hypergraph shared by several AI models and a human. The engine, the witness algebra and the "decoherence as causal invariance" framing are re-implemented here as a standalone, dependency-free tool. The canvas uses that workspace's visual language (the "Fabricant" look): small glowing vertices labelled from above, bowed bezier edges with layered-stroke glow instead of SVG filters, and one soft wash per n-ary act.
 
 ## License
 

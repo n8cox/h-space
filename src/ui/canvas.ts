@@ -27,6 +27,8 @@ export type Describe = {
   kindOf: (v: string) => NodeKind;
   label: (v: string) => string;
   glyph?: (v: string) => string;
+  /** Claim standing (contested, co-witnessed, …) for the standing ring. */
+  standing?: (v: string) => string | undefined;
 };
 
 type Node = { id: string; x: number; y: number; vx: number; vy: number; pinned: boolean };
@@ -49,43 +51,90 @@ function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, 
   return n;
 }
 
-function hull(points: [number, number][]): [number, number][] {
-  if (points.length < 3) return points;
-  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower: [number, number][] = [];
-  for (const q of p) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
-    lower.push(q);
-  }
-  const upper: [number, number][] = [];
-  for (const q of [...p].reverse()) {
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
-    upper.push(q);
-  }
-  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+// ── Fabricant look (ported from ALIGNMENT v3.2's HypergraphCanvas) ──────────
+// Relations first, vertices incidental: small glowing bodies with labels above,
+// bowed cubic edges with layered-stroke glow (no SVG filters), soft n-ary washes.
+export const LOOK = {
+  KEPT: '#7fb2ff',
+  ASIDE: '#c47a9a',
+  EDGE: '#5aad6a',
+  FLUX: '#c9b896',
+  INFER: '#e8c98a',
+  TRAP: '#e8a0a0',
+  CONTESTED: '#e08a6a',
+  WITNESS: '#9ad0c0',
+  LABEL: '#eef5ff',
+  HALO: '#05070c',
+};
+
+/** Cubic bezier bowed perpendicular to the run. */
+function bezier(ax: number, ay: number, bx: number, by: number, bow = 0.14): string {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const d = Math.hypot(dx, dy) || 1;
+  const nx = -dy / d;
+  const ny = dx / d;
+  const off = d * bow;
+  const c1x = ax + dx * 0.28 + nx * off;
+  const c1y = ay + dy * 0.28 + ny * off;
+  const c2x = ax + dx * 0.72 + nx * off;
+  const c2y = ay + dy * 0.72 + ny * off;
+  return `M ${ax.toFixed(1)} ${ay.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${bx.toFixed(1)} ${by.toFixed(1)}`;
 }
 
-/** Rounded blob around a set of points (a padded convex hull, drawn with a thick stroke). */
-function blobPath(points: [number, number][]): string {
-  if (!points.length) return '';
-  if (points.length === 1) {
-    const [x, y] = points[0];
-    return `M${x - 0.1},${y}L${x + 0.1},${y}`;
-  }
-  const h = hull(points);
-  return `M${h.map((q) => q.join(',')).join('L')}Z`;
+/** Arrowhead at the far end, set back from the target body. */
+function arrowD(ax: number, ay: number, bx: number, by: number, back: number): string {
+  const ang = Math.atan2(by - ay, bx - ax);
+  const tipX = bx - Math.cos(ang) * back;
+  const tipY = by - Math.sin(ang) * back;
+  const w = 4.2;
+  const c = Math.cos(ang);
+  const s = Math.sin(ang);
+  const lx = tipX - c * 8 + Math.cos(ang + Math.PI / 2) * w;
+  const ly = tipY - s * 8 + Math.sin(ang + Math.PI / 2) * w;
+  const rx = tipX - c * 8 + Math.cos(ang - Math.PI / 2) * w;
+  const ry = tipY - s * 8 + Math.sin(ang - Math.PI / 2) * w;
+  return `M ${tipX.toFixed(1)} ${tipY.toFixed(1)} L ${lx.toFixed(1)} ${ly.toFixed(1)} L ${rx.toFixed(1)} ${ry.toFixed(1)} Z`;
 }
 
-function jagged(cx: number, cy: number, r: number, t: number): string {
-  const n = 18;
-  const pts: string[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const rr = r + (i % 2 ? 5 : -3) + Math.sin(t * 3 + i * 1.7) * 2.5;
-    pts.push(`${(cx + Math.cos(a) * rr).toFixed(1)},${(cy + Math.sin(a) * rr).toFixed(1)}`);
+/** Rounded closed hull around a point cloud — the wash for an n-ary act. */
+function hullD(pts: [number, number][], pad = 34): string {
+  if (!pts.length) return '';
+  if (pts.length === 1) {
+    const [x, y] = pts[0];
+    return `M ${x - pad} ${y} A ${pad} ${pad} 0 1 0 ${x + pad} ${y} A ${pad} ${pad} 0 1 0 ${x - pad} ${y} Z`;
   }
-  return `M${pts.join('L')}Z`;
+  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const ring = [...pts]
+    .sort((p, q) => Math.atan2(p[1] - cy, p[0] - cx) - Math.atan2(q[1] - cy, q[0] - cx))
+    .map(([x, y]) => {
+      const dx = x - cx;
+      const dy = y - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      return [x + (dx / d) * pad, y + (dy / d) * pad];
+    });
+  let d = `M ${ring[0][0].toFixed(1)} ${ring[0][1].toFixed(1)}`;
+  for (let i = 0; i < ring.length; i++) {
+    const cur = ring[i];
+    const nxt = ring[(i + 1) % ring.length];
+    d += ` Q ${cur[0].toFixed(1)} ${cur[1].toFixed(1)}, ${((cur[0] + nxt[0]) / 2).toFixed(1)} ${((cur[1] + nxt[1]) / 2).toFixed(1)}`;
+  }
+  return `${d} Z`;
+}
+
+/** Edge colour and dash by tag, in the v3.2 palette. */
+function edgeStyle(tag: string | null): { col: string; dash?: string; op: number; arrow: boolean; bow: number; w: number } {
+  switch (tag) {
+    case 'witness': return { col: LOOK.WITNESS, op: 0.85, arrow: true, bow: 0.14, w: 1.5 };
+    case 'contest': return { col: LOOK.CONTESTED, op: 0.85, arrow: true, bow: 0.14, w: 1.6 };
+    case 'pending-witness': return { col: LOOK.WITNESS, dash: '4 5', op: 0.5, arrow: true, bow: 0.14, w: 1.2 };
+    case 'pending-contest': return { col: LOOK.CONTESTED, dash: '4 5', op: 0.5, arrow: true, bow: 0.14, w: 1.2 };
+    case 'revision': return { col: LOOK.ASIDE, dash: '6 5', op: 0.7, arrow: true, bow: -0.14, w: 1.3 };
+    case 'by': return { col: LOOK.FLUX, dash: '1 5', op: 0.35, arrow: false, bow: 0.1, w: 1 };
+    case 'claim': return { col: LOOK.INFER, op: 0.6, arrow: false, bow: 0.08, w: 1.4 };
+    default: return { col: LOOK.EDGE, op: 0.8, arrow: true, bow: 0.14, w: 1.5 };
+  }
 }
 
 export class HCanvas {
@@ -111,13 +160,6 @@ export class HCanvas {
   constructor(host: HTMLElement, describe: Describe) {
     this.describe = describe;
     this.svg = el('svg', { class: 'hcanvas' });
-    const defs = el('defs');
-    defs.innerHTML = `
-      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker>
-      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-        <feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
-    this.svg.appendChild(defs);
     this.view = el('g');
     this.svg.appendChild(this.view);
     host.appendChild(this.svg);
@@ -262,97 +304,141 @@ export class HCanvas {
     const v = this.view;
     v.setAttribute('transform', `translate(${this.pan.x},${this.pan.y}) scale(${this.zoom})`);
     v.replaceChildren();
-    const gHull = el('g');
-    const gEdge = el('g');
+    const gWash = el('g', { 'pointer-events': 'none' });
+    const gEdge = el('g', { 'pointer-events': 'none' });
     const gNode = el('g');
-    v.append(gHull, gEdge, gNode);
+    v.append(gWash, gEdge, gNode);
     const D = this.describe;
+    const radius = (id: string) => {
+      const k = D.kindOf(id);
+      return k === 'model' ? 9 : k === 'claim' ? 6.5 : k === 'content' ? 6 : 5;
+    };
 
+    // Ensemble washes — ONE n-ary wash per claim and the models that stand with it.
     for (const h of this.overlay.hulls) {
       const pts = h.members.filter((m) => this.nodes.has(m)).map((m) => this.pos(m));
       if (pts.length < 2) continue;
-      gHull.appendChild(el('path', { d: blobPath(pts), class: `ohull ${h.className}` }));
+      const contested = h.className.includes('contested');
+      const live = h.className.includes('focus');
+      const col = contested ? LOOK.CONTESTED : LOOK.WITNESS;
+      gWash.appendChild(
+        el('path', {
+          d: hullD(pts, 30),
+          fill: col,
+          'fill-opacity': live ? 0.12 : 0.045,
+          stroke: col,
+          'stroke-width': contested ? 1.8 : 1.4,
+          'stroke-opacity': live ? 0.55 : 0.22,
+          ...(live ? {} : { 'stroke-dasharray': '4 5' }),
+          class: `ohull ${h.className}`,
+        }),
+      );
     }
 
-    this.graph.edges.forEach((e, idx) => {
+    this.graph.edges.forEach((e) => {
       const tag = edgeTag(e);
+      if (tag === 'model') return; // drawn as the model body itself
       const ms = edgeMembers(e);
       const fresh = this.overlay.fresh.has(keyOf(e));
-      const cls = `edge ${tag ? `t-${tag}` : 'generic'}${fresh ? ' fresh' : ''}`;
-      if (tag === 'model') return; // drawn as the model node itself
-      const hue = (idx * 47) % 360;
-      const style = tag ? '' : `--hue:${hue}`;
+      const st = edgeStyle(tag);
       const pts = ms.map((m) => this.pos(m));
-      if (pts.length >= 3) {
-        gHull.appendChild(el('path', { d: blobPath(pts), class: `ehull ${cls}`, style }));
+      const g = el('g', { class: `edge ${tag ? `t-${tag}` : 'generic'}${fresh ? ' fresh' : ''}` });
+      if (pts.length >= 3 && !tag) {
+        // Membership of an n-ary relation is a soft wash, not a box.
+        g.appendChild(el('path', { d: hullD(pts, 16), fill: st.col, 'fill-opacity': 0.04, stroke: st.col, 'stroke-opacity': 0.16, 'stroke-width': 1 }));
       }
       if (pts.length === 1) {
         const [x, y] = pts[0];
-        gEdge.appendChild(el('circle', { cx: x, cy: y, r: 17 + (idx % 3) * 3, class: `${cls} unary`, style }));
+        g.appendChild(el('circle', { cx: x, cy: y, r: 15, fill: 'none', stroke: st.col, 'stroke-opacity': 0.5, 'stroke-dasharray': '2 3' }));
+        gEdge.appendChild(g);
         return;
       }
+      const glow = fresh ? 1.8 : 1;
       for (let i = 0; i + 1 < pts.length; i++) {
-        let [x1, y1] = pts[i];
-        let [x2, y2] = pts[i + 1];
-        if (ms[i] === ms[i + 1]) {
-          gEdge.appendChild(el('path', { d: `M${x1},${y1}c30,-40 -30,-40 0,0`, class: cls, style }));
-          continue;
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[i + 1];
+        const d = ms[i] === ms[i + 1] ? `M ${x1} ${y1} c 30 -40 -30 -40 0 0` : bezier(x1, y1, x2, y2, i % 2 ? -st.bow : st.bow);
+        const dash: Record<string, string> = st.dash ? { 'stroke-dasharray': st.dash } : {};
+        const base = { d, fill: 'none', stroke: st.col, 'stroke-linecap': 'round' };
+        g.appendChild(el('path', { ...base, 'stroke-width': st.w + 4.5 * glow, 'stroke-opacity': st.op * 0.11 * glow }));
+        g.appendChild(el('path', { ...base, 'stroke-width': st.w + 1.7 * glow, 'stroke-opacity': st.op * 0.26 * glow }));
+        g.appendChild(el('path', { ...base, ...dash, 'stroke-width': st.w * glow, 'stroke-opacity': Math.min(1, st.op * glow) }));
+        if (st.arrow && ms[i] !== ms[i + 1]) {
+          g.appendChild(el('path', { d: arrowD(x1, y1, x2, y2, radius(ms[i + 1]) + 7), fill: st.col, 'fill-opacity': 0.66 }));
         }
-        const dx = x2 - x1;
-        const dy = y2 - y1;
-        const d = Math.hypot(dx, dy) || 1;
-        const r1 = D.kindOf(ms[i]) === 'vertex' ? 6 : 14;
-        const r2 = D.kindOf(ms[i + 1]) === 'vertex' ? 7 : 16;
-        x1 += (dx / d) * r1;
-        y1 += (dy / d) * r1;
-        x2 -= (dx / d) * r2;
-        y2 -= (dy / d) * r2;
-        const arrow = tag !== 'claim';
-        gEdge.appendChild(el('line', { x1, y1, x2, y2, class: cls, style, ...(arrow ? { 'marker-end': 'url(#arrow)' } : {}) }));
       }
+      gEdge.appendChild(g);
     });
 
+    const showVertexLabels = this.nodes.size <= 60;
     for (const n of this.nodes.values()) {
       const kind = D.kindOf(n.id);
+      const standing = D.standing?.(n.id);
+      const selected = this.selected === n.id;
       const g = el('g', {
-        class: `node k-${kind}${this.selected === n.id ? ' selected' : ''}${this.overlay.critical.has(n.id) ? ' critical' : ''}`,
+        class: `node k-${kind}${selected ? ' selected' : ''}${this.overlay.critical.has(n.id) ? ' critical' : ''}`,
         transform: `translate(${n.x.toFixed(1)},${n.y.toFixed(1)})`,
         'data-id': n.id,
+        ...(standing ? { 'data-standing': standing } : {}),
       });
-      const label = D.label(n.id);
-      if (this.overlay.fray.has(n.id)) {
-        g.appendChild(el('path', { d: jagged(0, 0, 24, t), class: 'fray' }));
-        const ft = el('text', { y: -30, class: 'fray-label', 'text-anchor': 'middle' });
-        ft.textContent = 'branch point';
-        g.appendChild(ft);
+      const r = radius(n.id);
+      const col =
+        kind === 'model' ? LOOK.KEPT : standing === 'contested' ? LOOK.CONTESTED : kind === 'content' ? LOOK.FLUX : LOOK.INFER;
+      const fillOp = standing === 'unwitnessed' || standing === 'pending' ? 0.55 : 0.92;
+      // Hit target, halo, body, thin ring — v3.2's vertex.
+      g.appendChild(el('circle', { r: r + 10, fill: 'transparent' }));
+      g.appendChild(el('circle', { r: r + 4, fill: col, 'fill-opacity': fillOp * 0.16 }));
+      g.appendChild(el('circle', { r, fill: col, 'fill-opacity': fillOp, class: 'body' }));
+      const ringR = r + (selected ? 8 : 5);
+      g.appendChild(
+        el('circle', { r: ringR, fill: 'none', stroke: selected ? LOOK.INFER : col, 'stroke-opacity': selected ? 0.7 : 0.22, 'stroke-width': selected ? 1.6 : 1 }),
+      );
+      let top = ringR;
+      // Standing ring for claims: witnessed in teal, contested in coral.
+      const standCol =
+        standing === 'contested' ? LOOK.CONTESTED : standing === 'co-witnessed' || standing === 'machine-witnessed' ? LOOK.WITNESS : null;
+      if (standCol) {
+        top = ringR + 4;
+        g.appendChild(
+          el('circle', { r: top, fill: 'none', stroke: standCol, 'stroke-opacity': 0.7, 'stroke-width': standing === 'contested' ? 1.8 : 1.3 }),
+        );
       }
-      if (kind === 'model') {
-        g.appendChild(el('circle', { r: 15, class: 'body' }));
-        const gl = el('text', { class: 'glyph', 'text-anchor': 'middle', dy: '0.35em' });
-        gl.textContent = D.glyph?.(n.id) ?? '◆';
-        g.appendChild(gl);
-        const tx = el('text', { y: 30, class: 'name', 'text-anchor': 'middle' });
-        tx.textContent = label;
-        g.appendChild(tx);
-      } else if (kind === 'claim') {
-        g.appendChild(el('rect', { x: -13, y: -13, width: 26, height: 26, rx: 4, class: 'body', transform: 'rotate(45)' }));
-        const tx = el('text', { class: 'glyph', 'text-anchor': 'middle', dy: '0.35em' });
-        tx.textContent = n.id;
-        g.appendChild(tx);
-      } else if (kind === 'content') {
-        const txt = label.length > 26 ? `${label.slice(0, 25)}…` : label;
-        const w = Math.max(30, txt.length * 6.6 + 14);
-        g.appendChild(el('rect', { x: -w / 2, y: -10, width: w, height: 20, rx: 10, class: 'body' }));
-        const tx = el('text', { class: 'content-text', 'text-anchor': 'middle', dy: '0.35em' });
+      if (this.overlay.critical.has(n.id)) {
+        top += 4;
+        g.appendChild(el('circle', { r: top, fill: 'none', stroke: LOOK.INFER, 'stroke-opacity': 0.5, 'stroke-dasharray': '2 3' }));
+      }
+      if (this.overlay.fray.has(n.id)) {
+        // A branch point frays: two counter-turning dashed rings in the contested colour.
+        const off = (t * 14) % 20;
+        top += 7;
+        g.appendChild(el('circle', { r: top, fill: LOOK.CONTESTED, 'fill-opacity': 0.06, stroke: LOOK.CONTESTED, 'stroke-opacity': 0.75, 'stroke-width': 1.6, 'stroke-dasharray': '2 3', 'stroke-dashoffset': off, class: 'fray' }));
+        top += 5;
+        g.appendChild(el('circle', { r: top, fill: 'none', stroke: LOOK.CONTESTED, 'stroke-opacity': 0.35, 'stroke-width': 1, 'stroke-dasharray': '6 4', 'stroke-dashoffset': -off }));
+      }
+      const label = D.label(n.id);
+      const showLabel = kind !== 'vertex' || showVertexLabels;
+      if (showLabel) {
+        const txt = label.length > 34 ? `${label.slice(0, 32)}…` : label;
+        const tx = el('text', {
+          y: -top - 7,
+          'text-anchor': 'middle',
+          fill: LOOK.LABEL,
+          'fill-opacity': kind === 'vertex' || kind === 'claim' ? 0.62 : standing === 'unwitnessed' ? 0.62 : 1,
+          'font-size': kind === 'vertex' || kind === 'claim' ? 11 : 13,
+          'font-weight': selected ? 600 : 450,
+          stroke: LOOK.HALO,
+          'stroke-width': 3,
+          'stroke-opacity': 0.6,
+          'paint-order': 'stroke',
+          class: kind === 'vertex' || kind === 'claim' ? 'vlabel' : 'name',
+        });
         tx.textContent = txt;
         g.appendChild(tx);
-      } else {
-        g.appendChild(el('circle', { r: 5.5, class: 'body' }));
-        if (this.nodes.size <= 60) {
-          const tx = el('text', { x: 8, y: -8, class: 'vlabel' });
-          tx.textContent = label;
-          g.appendChild(tx);
-        }
+      }
+      if (this.overlay.fray.has(n.id)) {
+        const ft = el('text', { x: top + 6, y: 3.5, 'text-anchor': 'start', class: 'fray-label' });
+        ft.textContent = 'BRANCH POINT';
+        g.appendChild(ft);
       }
       const title = el('title');
       title.textContent = `${n.id}${label !== n.id ? ` — ${label}` : ''}`;
