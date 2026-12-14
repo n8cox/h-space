@@ -63,7 +63,7 @@ const esc = (s: unknown) =>
 
 document.querySelector('#app')!.innerHTML = `
 <header>
-  <div class="brand"><b>H-Space · shared H · Fabricant look</b><span>a shared hypergraph for ensembles of models</span></div>
+  <div class="brand"><h1>H-Space</h1><span>Compare AI models in one shared hypergraph</span></div>
   <label class="scen">Scenario <select id="scenario">${SCENARIOS.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select></label>
   <div class="actions">
     <button id="ask" class="primary" title="Every model judges every claim it has not judged yet">Ask the ensemble</button>
