@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>H-Space: Compare AI Models in One Shared Hypergraph</title>
-    <meta name="description" content="H-Space is an open-source tool to compare AI models. LLMs, a solver and people judge the same claims in one hypergraph, and you see exactly where they disagree." />
+    <meta name="description" content="Compare AI models in a shared hypergraph. J-space is the hidden workspace inside one model; H-Space is the open space between models, where disagreement shows." />
     <meta name="author" content="Nathan Cox" />
     <link rel="canonical" href="https://n8cox.github.io/h-space/" />
     <meta property="og:type" content="website" />
@@ -14,7 +14,7 @@
     <meta property="og:url" content="https://n8cox.github.io/h-space/" />
     <meta name="twitter:card" content="summary" />
     <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":["SoftwareApplication","SoftwareSourceCode"],"name":"H-Space","url":"https://n8cox.github.io/h-space/","codeRepository":"https://github.com/n8cox/h-space","applicationCategory":"DeveloperApplication","operatingSystem":"Web browser","programmingLanguage":"TypeScript","license":"https://opensource.org/licenses/MIT","creator":{"@type":"Person","@id":"https://n8cox.github.io/#nathan","name":"Nathan Cox","url":"https://n8cox.github.io/"},"keywords":"compare AI models, AI ensemble, LLM ensemble, hypergraph, multi-agent disagreement, causal invariance, multiway system, Wolfram Physics, Ollama","description":"H-Space is an open-source tool to compare AI models. LLMs, a solver and people judge the same claims in one hypergraph, and you see exactly where they disagree."}
+    {"@context":"https://schema.org","@type":["SoftwareApplication","SoftwareSourceCode"],"name":"H-Space","url":"https://n8cox.github.io/h-space/","codeRepository":"https://github.com/n8cox/h-space","applicationCategory":"DeveloperApplication","operatingSystem":"Web browser","programmingLanguage":"TypeScript","license":"https://opensource.org/licenses/MIT","creator":{"@type":"Person","@id":"https://n8cox.github.io/#nathan","name":"Nathan Cox","url":"https://n8cox.github.io/"},"disambiguatingDescription":"Not the same as J-space. J-space is the set of internal patterns Anthropic found inside Claude with the Jacobian lens in 2026. H-Space is a shared hypergraph outside and between models, and is not affiliated with Anthropic.","keywords":"H-Space, H-space vs J-space, J-space, compare AI models, AI ensemble, LLM ensemble, hypergraph, multi-agent disagreement, causal invariance, multiway system, Wolfram Physics, Ollama","description":"H-Space is an open-source tool to compare AI models. LLMs, a solver and people judge the same claims in one hypergraph, and you see exactly where they disagree."}
     </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='9' cy='10' r='4' fill='%239ad0c0'/><circle cx='23' cy='9' r='4' fill='%237fb2ff'/><circle cx='16' cy='23' r='4' fill='%23e8c98a'/><path d='M9 10L23 9L16 23Z' fill='none' stroke='%235aad6a' stroke-width='1.5'/></svg>" />
   </head>
@@ -24,6 +24,8 @@
       <h1>H-Space: compare AI models in one shared hypergraph</h1>
       <p>H-Space is an AI ensemble tool that does not average its models away. An exact math solver, language models, a classifier and a person all judge the same claims in one shared hypergraph.</p>
       <p>Small rewrite rules, in the style of the Wolfram Physics Project, admit those judgments one at a time. If every order ends in the same state, the models agree. If two models propose incompatible answers, the graph branches at that exact claim.</p>
+      <h2>H-Space and J-space</h2>
+      <p>J-space is the hidden workspace <a href="https://www.anthropic.com/research/global-workspace">Anthropic found inside Claude</a> in 2026, using a method called the Jacobian lens (J-lens). It holds the concepts one model has in mind but has not written down. H-Space is the space between models: each one writes its judgments into a shared hypergraph that anyone can read. H-Space does not read a model's J-space, and it is not affiliated with Anthropic.</p>
       <p>It runs in the browser with JavaScript on, with no server and no API key. <a href="https://github.com/n8cox/h-space">Source code and guide</a>. Made by <a href="https://n8cox.github.io/">Nathan Cox</a>.</p>
     </noscript>
     <script type="module" src="/src/main.ts"></script>

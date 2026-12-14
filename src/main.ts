@@ -461,6 +461,10 @@ function ensembleHtml(): string {
       <li><b>Multiway check</b> evolves H under many orderings. Where all orderings agree the space is <i>causally invariant</i>. Where two models propose incompatible revisions, histories split and the claim frays as a <b>branch point</b>.</li>
     </ol>
   </section>
+  <section>
+    <h4>H-Space and J-space</h4>
+    <p><a href='https://www.anthropic.com/research/global-workspace' target="_blank" rel="noopener">J-space</a> is the hidden workspace Anthropic found inside Claude: what one model has in mind but has not written down. H-Space is the space <i>between</i> models, where each one writes its judgments for the others to read. It does not read a model’s J-space, and it is not affiliated with Anthropic.</p>
+  </section>
   <section><h4>Log</h4><ul class="log">${state.log.map((l) => `<li>${esc(l)}</li>`).join('') || '<li class="muted">nothing yet</li>'}</ul></section>`;
 }
 
