@@ -15,6 +15,17 @@ The point is in how disagreement shows up:
 contested claim  ==  failed causal invariance  ==  multiway branch point
 ```
 
+## H-Space and J-space
+
+| | J-space | H-Space |
+|---|---|---|
+| **Where it is** | Inside one model | Between models |
+| **What it holds** | Concepts the model has in mind but has not written down | Claims and judgments each model has written down |
+| **How you see it** | The Jacobian lens (J-lens) reads internal activations | Every judgment is a visible hyperedge |
+| **Where it came from** | [Found inside Claude by Anthropic](https://www.anthropic.com/research/global-workspace) in 2026; see the paper, [*Verbalizable Representations Form a Global Workspace in Language Models*](https://transformer-circuits.pub/2026/workspace/) | Built here, as an open-source tool |
+
+H-Space does not read a model's J-space, and it is not affiliated with Anthropic.
+
 ## Run it
 
 ```bash

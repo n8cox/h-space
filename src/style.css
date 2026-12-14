@@ -88,6 +88,7 @@ aside { width: 400px; border-left: 1px solid var(--line); background: rgba(7, 11
 #panel { overflow-y: auto; padding: 4px 14px 30px; flex: 1; }
 #panel section { margin: 12px 0 18px; }
 h3 { font-size: 15px; margin: 4px 0 4px; }
+#panel p a { color: #9ec1e8; }
 h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); opacity: 0.7; margin: 14px 0 8px; font-weight: 400; }
 .muted { color: var(--muted); }
 p { line-height: 1.45; margin: 6px 0; }
@@ -153,6 +154,13 @@ ol.events li { margin-bottom: 3px; }
 .dag-edge.rule-revise-claim { stroke: var(--revision); }
 @media (max-width: 900px) {
   main { flex-direction: column; }
-  aside { width: auto; height: 45vh; border-left: none; border-top: 1px solid var(--line); }
+  aside { width: auto; height: 42vh; border-left: none; border-top: 1px solid var(--line); }
   .blurb { display: none; }
+  /* The canvas is short here, so the status and legend sit under the graph instead of over it. */
+  .stage { display: flex; flex-direction: column; }
+  #canvas { position: relative; inset: auto; flex: 1; height: auto; min-height: 0; }
+  .status, .legend { position: static; padding: 0 14px; }
+  .status { gap: 4px 8px; font-size: 11.5px; min-height: 46px; align-content: center; }
+  .chip { font-size: 10px; padding: 2px 8px; }
+  .legend { gap: 3px 10px; font-size: 10.5px; padding-bottom: 8px; }
 }
